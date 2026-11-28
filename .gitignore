@@ -7,3 +7,4 @@ data/vectors.npy
 data/vectors_meta.json
 .cache/
 data/embed_cache.pkl
+note.odt
