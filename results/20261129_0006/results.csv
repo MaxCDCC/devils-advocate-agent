@@ -1,0 +1,4 @@
+thesis,length,model_calls,tokens_in,tokens_out,seconds,articles_read,quotes,verified,unread,not_found,words,closed_early,over_budget,incomplete,error
+Prove to me that lying on the floor in public is legal.,short,3,10655,1906,18,4,0,0,0,0,7,1,0,1,
+Prove that pigeons are legally my employees.,short,3,11158,2188,20,4,0,0,0,0,7,1,0,1,
+Prove that I can refuse to pay a parking fine because my car is a sofa.,short,3,11326,1770,16,3,0,0,0,0,7,1,0,1,
