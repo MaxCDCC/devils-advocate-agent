@@ -1,6 +1,7 @@
 """The bad-faith barrister: a hand-written tool loop on the Anthropic SDK (no framework)."""
 import argparse
 import json
+import os
 import time
 
 import anthropic
@@ -14,6 +15,7 @@ SEARCH_K = 5              # results per search
 PREVIEW_CHARS = 110       # preview length per search result
 LOG_FILE = config.LOGS / "run.jsonl"
 CACHE = {"type": "ephemeral"}
+CACHE_ENABLED = os.getenv("DA_CACHE", "1") != "0"   # --no-cache: to measure what caching saves
 
 # One knob (--length) sets output size AND how much research the agent may do.
 PRESETS = {
@@ -164,9 +166,10 @@ def mark_cache(messages: list) -> None:
 
 def call_model(messages, system, max_tokens, final=False, effort=None):
     """Single place that talks to the provider: swap models/providers here."""
-    mark_cache(messages)
+    if CACHE_ENABLED:
+        mark_cache(messages)
     kwargs = dict(model=MODEL, max_tokens=max_tokens, tools=TOOLS, messages=messages,
-                  system=[{"type": "text", "text": system, "cache_control": CACHE}])
+                  system=[{"type": "text", "text": system, **({"cache_control": CACHE} if CACHE_ENABLED else {})}])
     optional = []
     if final:
         kwargs["tool_choice"] = {"type": "none"}  # forbid tools for the closing turn
@@ -283,7 +286,10 @@ def main():
     ap.add_argument("--rounds", type=int, default=None, help="max rounds of tool calls")
     ap.add_argument("--effort", choices=["low", "medium", "high"], default=None,
                     help="how much the model thinks (lower = fewer tokens)")
+    ap.add_argument("--no-cache", action="store_true", help="disable prompt caching (for comparison)")
     a = ap.parse_args()
+    global CACHE_ENABLED
+    CACHE_ENABLED = CACHE_ENABLED and not a.no_cache
     thesis = " ".join(a.thesis) or "Prove to me that lying on the floor in public is legal."
     answer, sources, info = run(thesis, a.length, a.budget, a.rounds, a.effort)
     print(answer)

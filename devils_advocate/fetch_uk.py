@@ -51,6 +51,8 @@ SOURCES = [
     "uksi/1986/1078",         # Road Vehicles (Construction and Use) Regulations 1986
 ]
 
+# Schedules that only amend or repeal OTHER laws ("Omit section 17...") are noise for retrieval.
+AMENDING = re.compile(r"amendments?|repeals?|revocations?|consequential", re.I)
 DC_TITLE = "{http://purl.org/dc/elements/1.1/}title"
 SKIP_STATUS = {"Repealed", "Discarded", "Prospective"}
 SKIP_TEXT_TAGS = {"FootnoteRef", "CommentaryRef"}   # "F1", "C2" markers glued into the text
@@ -134,18 +136,23 @@ def parse_act(xml_bytes: bytes):
 
     sections: list[dict] = []
     stats = {"expected": len(p1s(root)), "kept": 0, "not_in_force": 0, "empty": 0, "no_id": 0,
-             "schedules_whole": 0}
+             "schedules_whole": 0, "rescued": 0, "amending": 0, "samples": []}
     n_sched = [0]
+    seen: set[int] = set()   # P1 elements that were accounted for (kept or skipped)
+    n_noid = [0]
 
     def handle_p1(p1, heading, extent, sched_title):
+        seen.add(id(p1))
         if is_skipped(p1):
             stats["not_in_force"] += 1
             return
-        sid = p1.get("id", "")
-        if not sid:
-            stats["no_id"] += 1
-            return
         text = text_of(p1)
+        sid = p1.get("id", "")
+        if not sid:  # keep it anyway: losing a provision silently is worse than an odd label
+            n_noid[0] += 1
+            sid = f"unnumbered-{n_noid[0]}"
+            stats["no_id"] += 1
+            stats["samples"].append(f"no id: {text[:80]}")
         if len(re.sub(r"[\s.\d]", "", text)) < 15:  # ". . . ." shells of repealed text
             stats["empty"] += 1
             return
@@ -159,12 +166,19 @@ def parse_act(xml_bytes: bytes):
         if name == "BlockAmendment" or id(el) in blocked:
             return
         if is_skipped(el):
-            stats["not_in_force"] += len(p1s(el))
+            inside = p1s(el)
+            seen.update(id(d) for d in inside)
+            stats["not_in_force"] += len(inside)
             return
         extent = el.get("RestrictExtent", extent)
         if name == "Schedule":
             n_sched[0] += 1
             st = schedule_title(el)
+            if AMENDING.search(st):  # skipped on purpose, but counted so the coverage check stays exact
+                inside = p1s(el)
+                seen.update(id(d) for d in inside)
+                stats["amending"] += len(inside)
+                return
             if not p1s(el):  # tables, lists of definitions...: keep the schedule as one entry
                 text = text_of(el)
                 if len(text) > 40:
@@ -188,7 +202,13 @@ def parse_act(xml_bytes: bytes):
             walk(c, extent, sched_title)
 
     walk(root, "", "")
-    stats["accounted"] = stats["kept"] + stats["not_in_force"] + stats["empty"] + stats["no_id"]
+    # Safety net: any P1 the walk never reached (odd nesting) is rescued instead of lost.
+    for p1 in p1s(root):
+        if id(p1) not in seen:
+            stats["rescued"] += 1
+            stats["samples"].append(f"rescued {p1.get('id') or '(no id)'}: {text_of(p1)[:80]}")
+            handle_p1(p1, "", p1.get("RestrictExtent", ""), "")
+    stats["accounted"] = stats["kept"] + stats["not_in_force"] + stats["empty"] + stats["amending"]  # no_id/rescued are subsets of kept
     return title, sections, stats
 
 
@@ -220,7 +240,8 @@ def to_entries(path: str, act_title: str, sections) -> list[dict]:
             "id": eid, "code": act_title, "number": num,
             "title": s["heading"] or f"Provision {num}",
             "text": s["text"], "extent": s["extent"],
-            "url": f"https://www.legislation.gov.uk/{path}/" + s["sid"].replace("-", "/"),
+            "url": f"https://www.legislation.gov.uk/{path}"
+                   + ("" if s["sid"].startswith("unnumbered-") else "/" + s["sid"].replace("-", "/")),
             "retrieved_at": time.strftime("%Y-%m-%d"),
         })
     return entries
@@ -259,8 +280,14 @@ def main():
         ok = st["expected"] == st["accounted"]
         problems += not ok
         print(f"{title}: {len(entries)} entries ({st['schedules_whole']} whole schedules) | "
-              f"skipped: {st['not_in_force']} not in force, {st['empty']} empty, {st['no_id']} no id | "
+              f"skipped: {st['not_in_force']} not in force, {st['empty']} empty, "
+              f"{st['amending']} in amending schedules | "
               f"coverage {st['accounted']}/{st['expected']} {'OK' if ok else 'MISMATCH'} -> {out.name}")
+        if st["no_id"] or st["rescued"]:
+            print(f"   note: {st['no_id']} provisions without id and {st['rescued']} rescued "
+                  "(kept as 'unnumbered-N'). Samples:")
+            for sample in st["samples"][:6]:
+                print(f"     - {sample}")
         time.sleep(1)  # be polite
     if problems:
         print(f"\n{problems} source(s) with a problem: read the lines above.")

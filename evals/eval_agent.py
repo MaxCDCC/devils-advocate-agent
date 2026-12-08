@@ -36,7 +36,7 @@ def one(thesis: str, idx: int, outdir: Path, length: str, budget, rounds, effort
     count = lambda v: sum(1 for r in report if r["verdict"] == v)
     diff = lambda k: agent.TOTALS[k] - before[k]
     return {
-        "thesis": thesis, "length": length, "effort": effort or "",
+        "thesis": thesis, "length": length, "effort": effort or "", "cache": int(agent.CACHE_ENABLED),
         "model_calls": diff("calls"), "tokens_in": diff("input"),
         "cache_read": diff("cache_read"), "cache_write": diff("cache_write"),
         "tokens_out": diff("output"), "thinking": diff("thinking"),
@@ -57,7 +57,9 @@ if __name__ == "__main__":
     ap.add_argument("--budget", type=int, default=None, help="target for total tokens per thesis")
     ap.add_argument("--rounds", type=int, default=None)
     ap.add_argument("--effort", choices=["low", "medium", "high"], default=None)
+    ap.add_argument("--no-cache", action="store_true", help="disable prompt caching (for comparison)")
     a = ap.parse_args()
+    agent.CACHE_ENABLED = agent.CACHE_ENABLED and not a.no_cache
     outdir = config.RESULTS / time.strftime("%Y%m%d_%H%M")
     outdir.mkdir(parents=True, exist_ok=True)
     rows = []
