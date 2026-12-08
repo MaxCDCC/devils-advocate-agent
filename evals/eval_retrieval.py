@@ -1,27 +1,29 @@
-import rag
+"""BM25 vs vector vs hybrid on hand-written queries.   python -m evals.eval_retrieval
 
-# (query, code contains..., article number). Written from memory: CHECK each expected
-# article by reading it with rag.get_article() before trusting a failure.
+(query, code contains..., provision number). Written from memory: CHECK each expected
+provision by reading it (python -m devils_advocate.diagnostics query ...) before trusting a failure.
+"""
+from devils_advocate import rag
+
 CASES = [
     # --- exact wording in the statute
     ("wilfully obstructs the free passage along a highway", "Highways Act", "137"),
     ("harassment, alarm or distress", "Public Order Act", "5"),
     ("destroys or damages property belonging to another", "Criminal Damage", "1"),
     ("assault occasioning actual bodily harm", "Offences against the Person", "47"),
-    ("nul ne peut être puni pour un délit dont les éléments ne sont pas définis par la loi", "Code pénal", "111-3"),
-    ("la loi pénale est d'interprétation stricte", "Code pénal", "111-4"),
-    # --- paraphrase, no shared words
+    ("dishonestly appropriates property belonging to another with the intention of permanently depriving", "Theft Act", "1"),
+    ("drives a motor vehicle on a road without a licence", "Road Traffic Act 1988", "87"),
+    # --- paraphrase, few shared words
     ("is it a crime to block the pavement by lying down", "Highways Act", "137"),
-    ("driving without due care and attention", "Road Traffic Act", "3"),
+    ("driving without due care and attention", "Road Traffic Act 1988", "3"),
     ("courts must read laws in line with human rights", "Human Rights Act", "3"),
     ("taking something that is not yours to keep it forever", "Theft Act", "1"),
-    ("responsabilité de celui qui cause un dommage par sa faute", "Code civil", "1240"),
-    ("danger imminent justifiant une infraction pour sauver une personne", "Code pénal", "122-7"),
-    # --- cross-language (the case BM25 cannot solve)
-    ("criminal law must be interpreted strictly", "Code pénal", "111-4"),
-    ("defence of necessity when facing imminent danger", "Code pénal", "122-7"),
-    ("vol : soustraction frauduleuse de la chose d'autrui", "Theft Act", "1"),
-    ("liability for damage caused by one's fault", "Code civil", "1240"),
+    ("lawful excuse for damaging someone's property", "Criminal Damage", "5"),
+    ("must a motorist have insurance", "Road Traffic Act 1988", "143"),
+    ("singular words include the plural", "Interpretation Act", "6"),
+    ("what counts as a motor vehicle", "Road Traffic Act 1988", "185"),
+    ("deliberately causing alarm to someone with threatening words", "Public Order Act", "4A"),
+    ("who is an employee", "Employment Rights Act", "230"),
 ]
 
 
@@ -42,7 +44,7 @@ def run(cases=CASES, modes=("bm25", "vector", "hybrid")):
             ranks[m].append(rk)
             row.append(f"{rk if rk else '-':>5}")
         print(" ".join(row), f" {q[:70]}")
-    print("\nrank = position of the expected article among the top 10 ('-' = not found)")
+    print("\nrank = position of the expected provision among the top 10 ('-' = not found)")
     for m in modes:
         r3 = sum(1 for x in ranks[m] if x and x <= 3)
         r10 = sum(1 for x in ranks[m] if x)

@@ -1,7 +1,7 @@
-anthropic
-python-dotenv
-numpy
-fastembed
-pandas
-pyarrow
-huggingface_hub
+# Lower bounds only. Once everything works for you, run `pip freeze > requirements.lock`
+# and commit the lock file to pin exact versions.
+anthropic>=0.50
+python-dotenv>=1.0
+numpy>=1.26
+fastembed>=0.4
+pytest>=8
